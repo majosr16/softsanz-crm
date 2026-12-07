@@ -397,7 +397,8 @@ function saveContact(l) {
 const ownNotes = l => (l.notes_text || '').split('\n').filter(x => x.trim() && !/^Importado de/.test(x.trim())).join('\n');
 const contacted = l => !!(l.last_contact_at || ownNotes(l) || l.interest || l.agenda_at || l.status !== 'open');
 const telHref = l => 'tel:' + String(l.phone || '').replace(/\s/g, '');
-const waHref = l => 'https://wa.me/' + normPhone(l.phone) + (!contacted(l) && S.settings.waMsg ? '?text=' + encodeURIComponent(S.settings.waMsg) : '');
+const waHref = l => 'https://wa.me/' + normPhone(l.phone) + (!contacted(l) && waText(l) ? '?text=' + encodeURIComponent(waText(l)) : '');
+const waText = l => ((S.settings.waMsgs || {})[l.product] || '').trim() || S.settings.waMsg || '';
 const ym = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
 const thisMonth = () => ym(new Date());
 const MES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -545,7 +546,9 @@ function viewAjustes() {
     <button class="btn sm" data-add="${key}" style="margin-top:6px">+ Añadir</button></div>`;
   return `<div class="head"><div><h1>Ajustes</h1><div class="sub">Cambia cómo funciona el CRM sin tocar código</div></div></div>
     <div style="max-width:640px">${list('products', 'Productos', 'Lo que aparece en la columna Producto.')}${list('lossReasons', 'Motivos de pérdida', 'Se piden al marcar un lead con la cruz roja.')}
-    <div class="card" style="padding:18px;margin-bottom:16px"><h4 style="margin:0 0 2px">Mensaje de WhatsApp</h4><div class="sub" style="margin-bottom:12px">Sale ya escrito al pulsar WhatsApp en un lead nuevo sin contactar. Entre *asteriscos* = negrita.</div><textarea class="ta" id="wamsg" style="width:100%;height:220px">${esc(S.settings.waMsg || '')}</textarea></div>
+    <div class="card" style="padding:18px;margin-bottom:16px"><h4 style="margin:0 0 2px">Mensajes de WhatsApp</h4><div class="sub" style="margin-bottom:12px">Sale ya escrito al pulsar WhatsApp en un lead sin contactar, según su producto. Si un producto no tiene texto, se usa el general. Entre *asteriscos* = negrita.</div>
+    <label class="sub" style="display:block;margin:0 0 4px;font-weight:600">General</label><textarea class="ta" id="wamsg" style="width:100%;height:160px;margin-bottom:12px">${esc(S.settings.waMsg || '')}</textarea>
+    ${S.settings.products.map(p => `<label class="sub" style="display:block;margin:0 0 4px;font-weight:600">${esc(p)}</label><textarea class="ta" data-wap="${esc(p)}" placeholder="Vacío = se usa el general" style="width:100%;height:120px;margin-bottom:12px">${esc((S.settings.waMsgs || {})[p] || '')}</textarea>`).join('')}</div>
     <div class="card" style="padding:18px;margin-bottom:16px"><h4 style="margin:0 0 10px">Horario comercial</h4><input class="agenda" style="max-width:none;width:100%;height:36px" id="workday" value="${esc(S.settings.workday)}"></div>
     ${!CFG ? `<div class="card" style="padding:18px"><h4 style="margin:0 0 4px">Modo demo</h4><div class="sub" style="margin-bottom:12px">Vuelve a cargar los datos inventados del principio.</div><button class="btn sm" id="reset">Restablecer demo</button></div>` : ''}</div>`;
 }
@@ -684,6 +687,7 @@ document.addEventListener('change', async e => {
   if (d.edit && S.openId) { const v = t.type === 'number' ? (+t.value || null) : t.value.trim(); return act(() => store.update(S.openId, {[d.edit]: v}, null), 'Guardado'); }
   if (t.id === 'fp') { S.fProduct = t.value; return render(); }
   if (t.id === 'fm') { S.fMonth = t.value; return render(); }
+  if (d.wap !== undefined) { S.settings.waMsgs = Object.assign({}, S.settings.waMsgs, {[d.wap]: t.value.trim()}); await store.saveSettings(S.settings); return toast('Guardado'); }
   if (t.id === 'wamsg') { S.settings.waMsg = t.value.trim(); await store.saveSettings(S.settings); return toast('Guardado'); }
   if (t.id === 'pp') { S.pProduct = t.value; return render(); }
   if (d.set) { S.settings[d.set][+d.i] = t.value.trim(); await store.saveSettings(S.settings); return toast('Guardado'); }
