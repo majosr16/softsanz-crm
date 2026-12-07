@@ -460,7 +460,8 @@ function emptyState() {
 function viewHoy() {
   const open = S.leads.filter(l => l.status === 'open');
   const agenda = open.filter(l => l.agenda_at && new Date(l.agenda_at) < new Date(startOfDay(new Date()).getTime() + 864e5)).sort((a, b) => a.agenda_at.localeCompare(b.agenda_at));
-  const nuevos = open.filter(l => !l.medio).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const hace14 = Date.now() - 14 * 864e5;
+  const nuevos = open.filter(l => !l.medio && new Date(l.created_at) >= hace14).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const prio = open.filter(l => l.interest >= 4 && !agenda.includes(l)).sort((a, b) => b.interest - a.interest);
   const item = (l, meta) => `<div class="item"><div class="grow"><div class="nm" data-open="${l.id}">${esc(fullName(l))}</div><div class="meta">${meta}</div></div>
     <a class="ib call" href="${telHref(l)}" title="Llamar">${ICON.phone}</a><a class="ib" href="${waHref(l)}" target="_blank" rel="noopener" title="WhatsApp">${ICON.wa}</a><button class="ib" data-vcf="${l.id}" title="Guardar en contactos">${ICON.user}</button><button class="ib" data-addnote="${l.id}" title="Añadir nota">${ICON.note}</button></div>`;
@@ -469,7 +470,7 @@ function viewHoy() {
   return `<div class="head"><div><h1>Hoy</h1><div class="sub" style="text-transform:capitalize">${day}</div></div></div>
     <div class="hoy">
       ${sec('Agenda de hoy y atrasados', 'var(--red)', agenda, l => `${isLate(l) ? '<b style="color:var(--red)">Atrasado</b> · ' : ''}${fmtDT(l.agenda_at)} · ${esc(l.product)}`, 'Nada en la agenda para hoy.')}
-      ${sec('Nuevos sin contactar', 'var(--blue)', nuevos, l => `Entró ${fmtDT(l.created_at)} · ${esc(l.product)}`, 'Todos los leads están contactados.')}
+      ${sec('Nuevos sin contactar (últimas 2 semanas)', 'var(--blue)', nuevos, l => `Entró ${fmtDT(l.created_at)} · ${esc(l.product)}`, 'Ningún lead nuevo sin contactar en las últimas 2 semanas.')}
       ${sec('Mucho interés (4–5 estrellas)', 'var(--star)', prio, l => `${'★'.repeat(l.interest)} · ${esc(l.product)}${l.agenda_at ? ' · agenda ' + fmtDate(l.agenda_at) : ' · sin fecha de seguimiento'}`, 'Ningún lead con 4 o 5 estrellas pendiente.')}
     </div>`;
 }
