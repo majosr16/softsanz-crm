@@ -3,5 +3,5 @@
 // NUNCA poner aquí la clave secreta (sb_secret_… / service_role).
 window.CRM_CONFIG = {
   supabaseUrl: 'https://xomnzbhzdrkgbwjxhqaj.supabase.co',
-  supabaseAnonKey: 'PEGA_AQUI_LA_CLAVE_PUBLISHABLE',
+  supabaseAnonKey: 'sb_publishable_1e79pAumGFx6pS2Y625Nqw_VhXcVTWd',
 };
