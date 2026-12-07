@@ -397,7 +397,9 @@ function saveContact(l) {
 const ownNotes = l => (l.notes_text || '').split('\n').filter(x => x.trim() && !/^Importado de/.test(x.trim())).join('\n');
 const contacted = l => !!(l.last_contact_at || ownNotes(l) || l.interest || l.agenda_at || l.status !== 'open');
 const telHref = l => 'tel:' + String(l.phone || '').replace(/\s/g, '');
-const waHref = l => 'https://wa.me/' + normPhone(l.phone) + (!contacted(l) && waText(l) ? '?text=' + encodeURIComponent(waText(l)) : '');
+const IS_MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+const waHref = l => { const t = !contacted(l) && waText(l) ? encodeURIComponent(waText(l)) : '';
+  return IS_MOBILE ? 'https://wa.me/' + normPhone(l.phone) + (t ? '?text=' + t : '') : 'https://web.whatsapp.com/send?phone=' + normPhone(l.phone) + (t ? '&text=' + t : ''); };
 const waText = l => ((S.settings.waMsgs || {})[l.product] || '').trim() || S.settings.waMsg || '';
 const ym = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
 const thisMonth = () => ym(new Date());
@@ -453,7 +455,7 @@ function viewLeads() {
       <div class="row">${medioCtl(l)}${starsCtl(l)}${ventaCtl(l)}</div>
       <div class="row">${agendaCtl(l)}</div>
       <div class="nt">${noteLine(l)}</div>
-      <div class="qa"><a class="call" href="${telHref(l)}" data-contact="LL" data-id="${l.id}">${ICON.phone}Llamar</a><a href="${waHref(l)}" target="_blank" rel="noopener" data-contact="W" data-id="${l.id}">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar</button></div></div>`).join('') : emptyState();
+      <div class="qa"><a class="call" href="${telHref(l)}" data-contact="LL" data-id="${l.id}">${ICON.phone}Llamar</a><a href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" data-contact="W" data-id="${l.id}">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar</button></div></div>`).join('') : emptyState();
   return `<div class="head"><div><h1>Leads</h1><div class="sub">${rows.length} de ${S.leads.length} · la hoja de Francisco</div></div>
       <div style="display:flex;gap:8px"><button class="btn" id="csv">Exportar CSV</button><button class="btn pri" id="newlead">+ Nuevo lead</button></div></div>
     <div class="tools"><div class="search">${ICON.search}<input id="q" placeholder="Buscar por nombre, teléfono, empresa o ID" value="${esc(S.q)}"></div>
@@ -475,7 +477,7 @@ function viewHoy() {
   const nuevos = open.filter(l => !contacted(l) && new Date(l.created_at) >= hace14).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const prio = open.filter(l => l.interest >= 4 && !agenda.includes(l) && ym(l.created_at) === thisMonth()).sort((a, b) => b.interest - a.interest);
   const item = (l, meta) => `<div class="item"><div class="grow"><div class="nm" data-open="${l.id}">${esc(fullName(l))}</div><div class="meta">${meta}</div></div>
-    <a class="ib call" href="${telHref(l)}" title="Llamar" data-contact="LL" data-id="${l.id}">${ICON.phone}</a><a class="ib" href="${waHref(l)}" target="_blank" rel="noopener" title="WhatsApp" data-contact="W" data-id="${l.id}">${ICON.wa}</a><button class="ib" data-vcf="${l.id}" title="Guardar en contactos">${ICON.user}</button><button class="ib" data-addnote="${l.id}" title="Añadir nota">${ICON.note}</button></div>`;
+    <a class="ib call" href="${telHref(l)}" title="Llamar" data-contact="LL" data-id="${l.id}">${ICON.phone}</a><a class="ib" href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" title="WhatsApp" data-contact="W" data-id="${l.id}">${ICON.wa}</a><button class="ib" data-vcf="${l.id}" title="Guardar en contactos">${ICON.user}</button><button class="ib" data-addnote="${l.id}" title="Añadir nota">${ICON.note}</button></div>`;
   const sec = (title, color, list, meta, none) => `<section class="card sec"><h3><span class="dot" style="background:${color}"></span>${title} <span class="n">${list.length}</span></h3>${list.length ? list.slice(0, 12).map(l => item(l, meta(l))).join('') : `<div class="none">${none}</div>`}</section>`;
   const d = new Date(), day = d.toLocaleDateString('es-ES', {weekday: 'long', day: 'numeric', month: 'long'});
   return `<div class="head"><div><h1>Hoy</h1><div class="sub" style="text-transform:capitalize">${day}</div></div></div>
@@ -563,7 +565,7 @@ function renderDrawer() {
   const body = {
     contacto: `${f('first_name','Nombre')}${f('last_name','Apellidos')}${f('phone','Teléfono','tel')}${f('email','Email','email')}${f('company','Negocio')}${f('city','Localidad')}${f('province','Provincia')}
       <div class="fld"><label>Producto</label><select data-edit="product">${S.settings.products.map(p => `<option ${l.product === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
-      <div class="qa"><a class="call" href="${telHref(l)}" data-contact="LL" data-id="${l.id}">${ICON.phone}Llamar</a><a href="${waHref(l)}" target="_blank" rel="noopener" data-contact="W" data-id="${l.id}">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar en contactos</button></div>`,
+      <div class="qa"><a class="call" href="${telHref(l)}" data-contact="LL" data-id="${l.id}">${ICON.phone}Llamar</a><a href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" data-contact="W" data-id="${l.id}">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar en contactos</button></div>`,
     origen: s.type === 'meta' ? `<div class="h5" style="margin-top:0">Anuncio <span class="tag meta">Dato de Meta</span></div><dl class="kv">
         <dt>Campaña</dt><dd>${esc(s.campaign_name)}<br><code>${esc(s.campaign_id)}</code></dd><dt>Conjunto</dt><dd>${esc(s.adset_name)}<br><code>${esc(s.adset_id)}</code></dd>
         <dt>Anuncio</dt><dd>${esc(s.ad_name)}<br><code>${esc(s.ad_id)}</code></dd><dt>Formulario</dt><dd>${esc(s.form_name)}<br><code>${esc(s.form_id)}</code></dd>
