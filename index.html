@@ -297,7 +297,7 @@ const DemoStore = {
   },
   save() { try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (e) {} },
   async init() { this.data = this.load(); },
-  async list() { return this.data.leads; },
+  async list() { return this.data.leads.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)); },
   async settings() { return this.data.settings; },
   async saveSettings(s) { this.data.settings = s; this.save(); },
   async update(id, patch, historyText) {
@@ -333,7 +333,7 @@ const SupaStore = {
       history: (r.activities || []).map(a => ({at: a.created_at, text: a.description})).sort((a, b) => a.at.localeCompare(b.at))};
   },
   sel: '*, contact:contacts(*), source:lead_sources(*), activities(*)',
-  async list() { const {data, error} = await this.sb.from('leads').select(this.sel).order('num', {ascending: false}); if (error) throw error; return data.map(r => this.map(r)); },
+  async list() { const {data, error} = await this.sb.from('leads').select(this.sel).order('created_at', {ascending: false}).order('num', {ascending: false}); if (error) throw error; return data.map(r => this.map(r)); },
   async get(id) { const {data, error} = await this.sb.from('leads').select(this.sel).eq('id', id).single(); if (error) throw error; return this.map(data); },
   async settings() { const {data} = await this.sb.from('settings').select('value').eq('key', 'app').maybeSingle(); return Object.assign(structuredClone(DEFAULT_SETTINGS), data?.value || {}); },
   async saveSettings(s) { const {error} = await this.sb.from('settings').upsert({key: 'app', value: s}); if (error) throw error; },
