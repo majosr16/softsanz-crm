@@ -290,7 +290,7 @@ function makeDemoLeads() {
 }
 
 const DemoStore = {
-  key: 'softsanz-crm-demo-v3',
+  key: 'softsanz-crm-demo-v4',
   load() {
     try { const raw = localStorage.getItem(this.key); if (raw) return JSON.parse(raw); } catch (e) {}
     return {leads: makeDemoLeads(), settings: structuredClone(DEFAULT_SETTINGS)};
@@ -393,6 +393,7 @@ function saveContact(l) {
   const url = URL.createObjectURL(new Blob([vcf], {type: 'text/vcard;charset=utf-8'}));
   location.href = url; setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+const contacted = l => !!(l.last_contact_at || (l.notes_text || '').trim() || l.interest || l.agenda_at || l.status !== 'open');
 const telHref = l => 'tel:' + String(l.phone || '').replace(/\s/g, '');
 const waHref = l => 'https://wa.me/' + normPhone(l.phone);
 const appendNote = (cur, text) => [`${fmtDate(new Date().toISOString())}: ${text}`, cur || ''].filter(Boolean).join('\n');
@@ -401,7 +402,7 @@ const isLate = l => l.agenda_at && new Date(l.agenda_at) < startOfDay(new Date()
 const isToday = l => l.agenda_at && startOfDay(l.agenda_at).getTime() === startOfDay(new Date()).getTime();
 
 function renderNav() {
-  const pending = S.leads.filter(l => l.status === 'open' && !l.medio).length;
+  const pending = S.leads.filter(l => l.status === 'open' && !contacted(l)).length;
   $('#side').innerHTML = `<div class="brand"><div class="logo">S</div><div><b>Softsanz CRM</b><small>Comercial</small></div></div>` +
     VIEWS.map(([k, n]) => `<button class="nav ${S.view === k ? 'on' : ''}" data-go="${k}">${ICON[k]}${n}${k === 'leads' && pending ? `<span class="count">${pending}</span>` : ''}</button>`).join('') +
     `<div class="foot">${esc(S.settings.workday)}</div>`;
@@ -413,8 +414,8 @@ function filteredLeads() {
   const q = S.q.trim().toLowerCase(), qd = q.replace(/\D/g, '');
   return S.leads.filter(l => {
     if (S.fProduct && l.product !== S.fProduct) return false;
-    if (S.fStatus === 'sin' && !(l.status === 'open' && !l.medio)) return false;
-    if (S.fStatus === 'curso' && !(l.status === 'open' && l.medio)) return false;
+    if (S.fStatus === 'sin' && !(l.status === 'open' && !contacted(l))) return false;
+    if (S.fStatus === 'curso' && !(l.status === 'open' && contacted(l))) return false;
     if (S.fStatus === 'won' && l.status !== 'won') return false;
     if (S.fStatus === 'lost' && l.status !== 'lost') return false;
     if (!q) return true;
@@ -422,7 +423,7 @@ function filteredLeads() {
   });
 }
 const productPill = p => `<span class="pill ${PRODUCT_CLASS[p] || ''}">${esc(p || 'Sin asignar')}</span>`;
-const medioCtl = l => `<span class="medio"><button class="${l.medio === 'W' ? 'on' : ''}" data-medio="W" data-id="${l.id}" title="WhatsApp">W</button><button class="${l.medio === 'LL' ? 'on' : ''}" data-medio="LL" data-id="${l.id}" title="Llamada">LL</button></span>`;
+const medioCtl = l => `<span class="medio"><button class="${l.medio === 'W' ? 'on' : ''}" data-medio="W" data-id="${l.id}" title="Prefiere WhatsApp">W</button><button class="${l.medio === 'LL' ? 'on' : ''}" data-medio="LL" data-id="${l.id}" title="Prefiere llamada">LL</button></span>`;
 const starsCtl = l => `<span class="stars" role="radiogroup" aria-label="Interés">${[1,2,3,4,5].map(n => `<button class="${n <= l.interest ? 'on' : ''}" data-star="${n}" data-id="${l.id}" aria-label="${n} de 5">★</button>`).join('')}</span>`;
 const agendaCtl = l => `<input type="datetime-local" class="agenda ${isLate(l) ? 'late' : isToday(l) ? 'today' : ''}" data-agenda="${l.id}" value="${toLocalInput(l.agenda_at)}" aria-label="Agenda">`;
 const ventaCtl = l => `<span class="venta"><button class="vb ${l.status === 'won' ? 'won' : ''}" data-win="${l.id}" title="Ganada">${ICON.check}</button><button class="vb ${l.status === 'lost' ? 'lost' : ''}" data-lose="${l.id}" title="Perdida">${ICON.x}</button></span>`;
@@ -434,7 +435,7 @@ function viewLeads() {
   const table = rows.length ? `<div class="card sheet"><table class="t"><thead><tr>
       <th>ID</th><th>Fecha</th><th>Nombre</th><th>Producto</th><th>Email</th><th>Medio</th><th>Núm. telf.</th><th class="r">Agenda</th><th>Interés</th><th>Venta</th></tr></thead><tbody>` +
     rows.map(l => `<tr class="main"><td class="id">${l.num}</td><td class="num">${fmtDate(l.created_at)}</td>
-      <td><span class="name" data-open="${l.id}">${esc(fullName(l))}</span>${l.status === 'open' && !l.medio ? '<span class="note-ind">Nuevo</span>' : ''}</td>
+      <td><span class="name" data-open="${l.id}">${esc(fullName(l))}</span>${l.status === 'open' && !contacted(l) ? '<span class="note-ind">Nuevo</span>' : ''}</td>
       <td>${productPill(l.product)}</td><td class="em">${l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : ''}</td>
       <td>${medioCtl(l)}</td><td class="num"><a href="${telHref(l)}">${esc(l.phone)}</a></td><td>${agendaCtl(l)}</td><td>${starsCtl(l)}</td><td>${ventaCtl(l)}</td></tr>
       <tr class="note"><td colspan="10">${noteLine(l)}</td></tr>`).join('') + `</tbody></table></div>` : emptyState();
@@ -443,7 +444,7 @@ function viewLeads() {
       <div class="row">${medioCtl(l)}${starsCtl(l)}${ventaCtl(l)}</div>
       <div class="row">${agendaCtl(l)}</div>
       <div class="nt">${noteLine(l)}</div>
-      <div class="qa"><a class="call" href="${telHref(l)}">${ICON.phone}Llamar</a><a href="${waHref(l)}" target="_blank" rel="noopener">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar</button></div></div>`).join('') : emptyState();
+      <div class="qa"><a class="call" href="${telHref(l)}" data-contact="LL" data-id="${l.id}">${ICON.phone}Llamar</a><a href="${waHref(l)}" target="_blank" rel="noopener" data-contact="W" data-id="${l.id}">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar</button></div></div>`).join('') : emptyState();
   return `<div class="head"><div><h1>Leads</h1><div class="sub">${rows.length} de ${S.leads.length} · la hoja de Francisco</div></div>
       <div style="display:flex;gap:8px"><button class="btn" id="csv">Exportar CSV</button><button class="btn pri" id="newlead">+ Nuevo lead</button></div></div>
     <div class="tools"><div class="search">${ICON.search}<input id="q" placeholder="Buscar por nombre, teléfono, empresa o ID" value="${esc(S.q)}"></div>
@@ -461,10 +462,10 @@ function viewHoy() {
   const open = S.leads.filter(l => l.status === 'open');
   const agenda = open.filter(l => l.agenda_at && new Date(l.agenda_at) < new Date(startOfDay(new Date()).getTime() + 864e5)).sort((a, b) => a.agenda_at.localeCompare(b.agenda_at));
   const hace14 = Date.now() - 14 * 864e5;
-  const nuevos = open.filter(l => !l.medio && new Date(l.created_at) >= hace14).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const nuevos = open.filter(l => !contacted(l) && new Date(l.created_at) >= hace14).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const prio = open.filter(l => l.interest >= 4 && !agenda.includes(l)).sort((a, b) => b.interest - a.interest);
   const item = (l, meta) => `<div class="item"><div class="grow"><div class="nm" data-open="${l.id}">${esc(fullName(l))}</div><div class="meta">${meta}</div></div>
-    <a class="ib call" href="${telHref(l)}" title="Llamar">${ICON.phone}</a><a class="ib" href="${waHref(l)}" target="_blank" rel="noopener" title="WhatsApp">${ICON.wa}</a><button class="ib" data-vcf="${l.id}" title="Guardar en contactos">${ICON.user}</button><button class="ib" data-addnote="${l.id}" title="Añadir nota">${ICON.note}</button></div>`;
+    <a class="ib call" href="${telHref(l)}" title="Llamar" data-contact="LL" data-id="${l.id}">${ICON.phone}</a><a class="ib" href="${waHref(l)}" target="_blank" rel="noopener" title="WhatsApp" data-contact="W" data-id="${l.id}">${ICON.wa}</a><button class="ib" data-vcf="${l.id}" title="Guardar en contactos">${ICON.user}</button><button class="ib" data-addnote="${l.id}" title="Añadir nota">${ICON.note}</button></div>`;
   const sec = (title, color, list, meta, none) => `<section class="card sec"><h3><span class="dot" style="background:${color}"></span>${title} <span class="n">${list.length}</span></h3>${list.length ? list.slice(0, 12).map(l => item(l, meta(l))).join('') : `<div class="none">${none}</div>`}</section>`;
   const d = new Date(), day = d.toLocaleDateString('es-ES', {weekday: 'long', day: 'numeric', month: 'long'});
   return `<div class="head"><div><h1>Hoy</h1><div class="sub" style="text-transform:capitalize">${day}</div></div></div>
@@ -488,7 +489,7 @@ function viewPanel() {
   const [a, b] = periodRange();
   const L = S.leads.filter(l => { const t = new Date(l.created_at); return t >= a && t < b; });
   const won = L.filter(l => l.status === 'won'), lost = L.filter(l => l.status === 'lost');
-  const contacted = L.filter(l => l.medio), revenue = won.reduce((s, l) => s + (+l.sale_amount || 0), 0);
+  const contactedL = L.filter(contacted), revenue = won.reduce((s, l) => s + (+l.sale_amount || 0), 0);
   const small = L.length < 20, ind = small ? ' <span class="note-ind">Indicativo</span>' : '';
   const pct = (x, y) => y ? Math.round(x / y * 100) + ' %' : '—';
   const kpi = (l, v, s) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
@@ -508,8 +509,8 @@ function viewPanel() {
   return `<div class="head"><div><h1>Panel</h1><div class="sub">${fmtDate(a)} – ${fmtDate(new Date(b - 1))} · ${L.length} leads${small ? ' · con menos de 20 leads las cifras son orientativas' : ''}</div></div>
       <div class="seg">${per.map(([k, n]) => `<button class="${S.period === k ? 'on' : ''}" data-per="${k}">${n}</button>`).join('')}</div></div>
     <div class="kpis">
-      ${kpi('Leads recibidos', L.length, `${L.filter(l => l.status === 'open' && !l.medio).length} sin contactar`)}
-      ${kpi('Contactados', contacted.length, pct(contacted.length, L.length) + ' del total')}
+      ${kpi('Leads recibidos', L.length, `${L.filter(l => l.status === 'open' && !contacted(l)).length} sin contactar`)}
+      ${kpi('Contactados', contactedL.length, pct(contactedL.length, L.length) + ' del total')}
       ${kpi('Ventas', won.length, `${lost.length} perdidos`)}
       ${kpi('Conversión' + ind, pct(won.length, L.length), 'ventas / leads')}
       ${kpi('Facturación', eur(revenue), 'sin IVA · no es beneficio')}
@@ -547,7 +548,7 @@ function renderDrawer() {
   const body = {
     contacto: `${f('first_name','Nombre')}${f('last_name','Apellidos')}${f('phone','Teléfono','tel')}${f('email','Email','email')}${f('company','Negocio')}${f('city','Localidad')}${f('province','Provincia')}
       <div class="fld"><label>Producto</label><select data-edit="product">${S.settings.products.map(p => `<option ${l.product === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
-      <div class="qa"><a class="call" href="${telHref(l)}">${ICON.phone}Llamar</a><a href="${waHref(l)}" target="_blank" rel="noopener">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar en contactos</button></div>`,
+      <div class="qa"><a class="call" href="${telHref(l)}" data-contact="LL" data-id="${l.id}">${ICON.phone}Llamar</a><a href="${waHref(l)}" target="_blank" rel="noopener" data-contact="W" data-id="${l.id}">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar en contactos</button></div>`,
     origen: s.type === 'meta' ? `<div class="h5" style="margin-top:0">Anuncio <span class="tag meta">Dato de Meta</span></div><dl class="kv">
         <dt>Campaña</dt><dd>${esc(s.campaign_name)}<br><code>${esc(s.campaign_id)}</code></dd><dt>Conjunto</dt><dd>${esc(s.adset_name)}<br><code>${esc(s.adset_id)}</code></dd>
         <dt>Anuncio</dt><dd>${esc(s.ad_name)}<br><code>${esc(s.ad_id)}</code></dd><dt>Formulario</dt><dd>${esc(s.form_name)}<br><code>${esc(s.form_id)}</code></dd>
@@ -556,7 +557,7 @@ function renderDrawer() {
       : `<div class="sub">Alta manual el ${fmtDT(l.created_at)}. Sin datos de anuncio.</div>`,
     notas: `<div class="sub" style="margin-bottom:8px">Notas generales del lead. Se guardan solas al salir del cuadro; cada cambio queda en el historial.</div>${noteBox(l, 12).replace('class="gnote"', 'class="gnote" style="border-color:var(--line);background:#fff;min-height:260px"')}
       <div style="display:flex;gap:8px;margin-top:10px"><input class="agenda" style="max-width:none;flex:1;height:36px" id="nn" placeholder="Añadir una línea con la fecha de hoy…"><button class="btn pri sm" id="savenote" style="height:36px">Añadir</button></div>`,
-    resultado: `<div class="fld"><label>Medio <span class="tag fran">Francisco</span></label><div>${medioCtl(l)}</div></div>
+    resultado: `<div class="fld"><label>Prefiere <span class="tag meta">Formulario</span></label><div>${medioCtl(l)}</div></div>
       <div class="fld"><label>Agenda</label><div>${agendaCtl(l)}</div></div>
       <div class="fld"><label>Interés</label><div>${starsCtl(l)}</div></div>
       <div class="fld"><label>Venta</label><div>${ventaCtl(l)}</div></div>
@@ -646,7 +647,8 @@ document.addEventListener('click', async e => {
   if (d.cancel !== undefined) return closeModal();
   if (t.id === 'dclose') return closeDrawer();
   if (d.medio) { const l = leadById(d.id), v = l.medio === d.medio ? null : d.medio;
-    return act(() => store.update(d.id, {medio: v, last_contact_at: v ? new Date().toISOString() : l.last_contact_at}, v ? `Contactado por ${v === 'W' ? 'WhatsApp' : 'llamada'}` : 'Medio borrado'), v ? 'Contacto registrado' : null); }
+    return act(() => store.update(d.id, {medio: v}, v ? `Prefiere ${v === 'W' ? 'WhatsApp' : 'llamada'}` : 'Preferencia de contacto borrada')); }
+  if (d.contact) { const v = d.contact; act(() => store.update(d.id, {last_contact_at: new Date().toISOString()}, v === 'W' ? 'WhatsApp abierto desde el CRM' : 'Llamada desde el CRM')); return; }
   if (d.star) { const l = leadById(d.id), n = +d.star === l.interest ? 0 : +d.star; return act(() => store.update(d.id, {interest: n}, `Interés: ${n}/5`)); }
   if (d.vcf) return saveContact(leadById(d.vcf));
   if (d.win) return askWin(d.win);
