@@ -240,6 +240,7 @@ const DEFAULT_SETTINGS = {
   products: ['Kiosco', 'TPV', 'PeluGest', 'RestauGest'],
   lossReasons: ['No responde', 'No tiene presupuesto', 'Precio elevado', 'No necesita el producto', 'Ha elegido otra empresa', 'No es el perfil adecuado', 'No está preparado para comprar', 'Ha cancelado el proyecto', 'Producto no compatible', 'Otro'],
   workday: 'Lunes a viernes hasta las 18:00',
+  waMsg: 'Hola, ¿qué tal? Soy Francisco de SoftSanz Informática. Te escribo porque *nos preguntaste* por el anuncio de nuestro *Kit completo con software de gestión para tu negocio*, y me gustaría darte los detalles clave.\n\nLo que más valoran nuestros clientes de nuestro software es que *se olvidan de cuotas mensuales para siempre.* Es un pago único por la licencia de por vida, lo que permite *ahorrar mucho dinero* a largo plazo en la gestión de tu negocio.\n\nNosotros *nos encargamos de la puesta en marcha* y de la formación para que la transición sea rápida y sin dolores de cabeza, cumpliendo con todas las normativas actuales.\n\nSi te parece bien, podemos agendar una llamada *rápida de 2 minutos* para explicarte nuestros servicios y todos los componentes del kit. ¿Qué hora te vendría mejor para que hablemos?',
 };
 
 /* ============================== Datos: modo demo ============================== */
@@ -396,14 +397,18 @@ function saveContact(l) {
 const ownNotes = l => (l.notes_text || '').split('\n').filter(x => x.trim() && !/^Importado de/.test(x.trim())).join('\n');
 const contacted = l => !!(l.last_contact_at || ownNotes(l) || l.interest || l.agenda_at || l.status !== 'open');
 const telHref = l => 'tel:' + String(l.phone || '').replace(/\s/g, '');
-const waHref = l => 'https://wa.me/' + normPhone(l.phone);
+const waHref = l => 'https://wa.me/' + normPhone(l.phone) + (!contacted(l) && S.settings.waMsg ? '?text=' + encodeURIComponent(S.settings.waMsg) : '');
+const ym = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
+const thisMonth = () => ym(new Date());
+const MES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const monthName = k => MES[+k.slice(5) - 1] + ' ' + k.slice(0, 4);
 const appendNote = (cur, text) => [`${fmtDate(new Date().toISOString())}: ${text}`, cur || ''].filter(Boolean).join('\n');
 const noteBox = (l, rows) => `<textarea class="gnote" rows="${rows || 1}" data-gnote="${l.id}" placeholder="Escribe aquí las notas de este lead…">${esc(l.notes_text || '')}</textarea>`;
 const isLate = l => l.agenda_at && new Date(l.agenda_at) < startOfDay(new Date()) && l.status === 'open';
 const isToday = l => l.agenda_at && startOfDay(l.agenda_at).getTime() === startOfDay(new Date()).getTime();
 
 function renderNav() {
-  const pending = S.leads.filter(l => l.status === 'open' && !contacted(l)).length;
+  const pending = S.leads.filter(l => l.status === 'open' && !contacted(l) && ym(l.created_at) === thisMonth()).length;
   $('#side').innerHTML = `<div class="brand"><div class="logo">S</div><div><b>Softsanz CRM</b><small>Comercial</small></div></div>` +
     VIEWS.map(([k, n]) => `<button class="nav ${S.view === k ? 'on' : ''}" data-go="${k}">${ICON[k]}${n}${k === 'leads' && pending ? `<span class="count">${pending}</span>` : ''}</button>`).join('') +
     `<div class="foot">${esc(S.settings.workday)}</div>`;
@@ -413,7 +418,9 @@ function renderNav() {
 /* ============================== Vista: Leads (la hoja de Francisco) ============================== */
 function filteredLeads() {
   const q = S.q.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+  const m = S.fMonth ?? thisMonth();
   return S.leads.filter(l => {
+    if (!q && m && (m === 'old' ? ym(l.created_at) >= thisMonth() : ym(l.created_at) !== m)) return false;
     if (S.fProduct && (S.fProduct === '-' ? !!l.product : l.product !== S.fProduct)) return false;
     if (S.fStatus === 'sin' && !(l.status === 'open' && !contacted(l))) return false;
     if (S.fStatus === 'curso' && !(l.status === 'open' && contacted(l))) return false;
@@ -449,6 +456,7 @@ function viewLeads() {
   return `<div class="head"><div><h1>Leads</h1><div class="sub">${rows.length} de ${S.leads.length} · la hoja de Francisco</div></div>
       <div style="display:flex;gap:8px"><button class="btn" id="csv">Exportar CSV</button><button class="btn pri" id="newlead">+ Nuevo lead</button></div></div>
     <div class="tools"><div class="search">${ICON.search}<input id="q" placeholder="Buscar por nombre, teléfono, empresa o ID" value="${esc(S.q)}"></div>
+      <select class="f" id="fm">${[...new Set(S.leads.map(l => ym(l.created_at)).concat(thisMonth()))].sort().reverse().map(k => `<option value="${k}" ${(S.fMonth ?? thisMonth()) === k ? 'selected' : ''}>${k === thisMonth() ? 'Este mes' : monthName(k)}</option>`).join('')}<option value="old" ${S.fMonth === 'old' ? 'selected' : ''}>Todos los anteriores</option><option value="" ${S.fMonth === '' ? 'selected' : ''}>Todos los meses</option></select>
       <select class="f" id="fp"><option value="">Todos los productos</option>${S.settings.products.map(p => `<option ${S.fProduct === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}<option value="-" ${S.fProduct === '-' ? 'selected' : ''}>Sin asignar</option></select>
       <div class="seg">${seg.map(([k, n]) => `<button class="${S.fStatus === k ? 'on' : ''}" data-fs="${k}">${n}</button>`).join('')}</div></div>
     ${table}<div class="lcards">${cards}</div>`;
@@ -464,7 +472,7 @@ function viewHoy() {
   const agenda = open.filter(l => l.agenda_at && new Date(l.agenda_at) < new Date(startOfDay(new Date()).getTime() + 864e5)).sort((a, b) => a.agenda_at.localeCompare(b.agenda_at));
   const hace14 = Date.now() - 14 * 864e5;
   const nuevos = open.filter(l => !contacted(l) && new Date(l.created_at) >= hace14).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const prio = open.filter(l => l.interest >= 4 && !agenda.includes(l)).sort((a, b) => b.interest - a.interest);
+  const prio = open.filter(l => l.interest >= 4 && !agenda.includes(l) && ym(l.created_at) === thisMonth()).sort((a, b) => b.interest - a.interest);
   const item = (l, meta) => `<div class="item"><div class="grow"><div class="nm" data-open="${l.id}">${esc(fullName(l))}</div><div class="meta">${meta}</div></div>
     <a class="ib call" href="${telHref(l)}" title="Llamar" data-contact="LL" data-id="${l.id}">${ICON.phone}</a><a class="ib" href="${waHref(l)}" target="_blank" rel="noopener" title="WhatsApp" data-contact="W" data-id="${l.id}">${ICON.wa}</a><button class="ib" data-vcf="${l.id}" title="Guardar en contactos">${ICON.user}</button><button class="ib" data-addnote="${l.id}" title="Añadir nota">${ICON.note}</button></div>`;
   const sec = (title, color, list, meta, none) => `<section class="card sec"><h3><span class="dot" style="background:${color}"></span>${title} <span class="n">${list.length}</span></h3>${list.length ? list.slice(0, 12).map(l => item(l, meta(l))).join('') : `<div class="none">${none}</div>`}</section>`;
@@ -473,7 +481,7 @@ function viewHoy() {
     <div class="hoy">
       ${sec('Agenda de hoy y atrasados', 'var(--red)', agenda, l => `${isLate(l) ? '<b style="color:var(--red)">Atrasado</b> · ' : ''}${fmtDT(l.agenda_at)} · ${esc(l.product)}`, 'Nada en la agenda para hoy.')}
       ${sec('Nuevos sin contactar (últimas 2 semanas)', 'var(--blue)', nuevos, l => `Entró ${fmtDT(l.created_at)} · ${esc(l.product)}`, 'Ningún lead nuevo sin contactar en las últimas 2 semanas.')}
-      ${sec('Mucho interés (4–5 estrellas)', 'var(--star)', prio, l => `${'★'.repeat(l.interest)} · ${esc(l.product)}${l.agenda_at ? ' · agenda ' + fmtDate(l.agenda_at) : ' · sin fecha de seguimiento'}`, 'Ningún lead con 4 o 5 estrellas pendiente.')}
+      ${sec('Mucho interés este mes (4–5 estrellas)', 'var(--star)', prio, l => `${'★'.repeat(l.interest)} · ${esc(l.product)}${l.agenda_at ? ' · agenda ' + fmtDate(l.agenda_at) : ' · sin fecha de seguimiento'}`, 'Ningún lead con 4 o 5 estrellas pendiente.')}
     </div>`;
 }
 
@@ -537,6 +545,7 @@ function viewAjustes() {
     <button class="btn sm" data-add="${key}" style="margin-top:6px">+ Añadir</button></div>`;
   return `<div class="head"><div><h1>Ajustes</h1><div class="sub">Cambia cómo funciona el CRM sin tocar código</div></div></div>
     <div style="max-width:640px">${list('products', 'Productos', 'Lo que aparece en la columna Producto.')}${list('lossReasons', 'Motivos de pérdida', 'Se piden al marcar un lead con la cruz roja.')}
+    <div class="card" style="padding:18px;margin-bottom:16px"><h4 style="margin:0 0 2px">Mensaje de WhatsApp</h4><div class="sub" style="margin-bottom:12px">Sale ya escrito al pulsar WhatsApp en un lead nuevo sin contactar. Entre *asteriscos* = negrita.</div><textarea class="ta" id="wamsg" style="width:100%;height:220px">${esc(S.settings.waMsg || '')}</textarea></div>
     <div class="card" style="padding:18px;margin-bottom:16px"><h4 style="margin:0 0 10px">Horario comercial</h4><input class="agenda" style="max-width:none;width:100%;height:36px" id="workday" value="${esc(S.settings.workday)}"></div>
     ${!CFG ? `<div class="card" style="padding:18px"><h4 style="margin:0 0 4px">Modo demo</h4><div class="sub" style="margin-bottom:12px">Vuelve a cargar los datos inventados del principio.</div><button class="btn sm" id="reset">Restablecer demo</button></div>` : ''}</div>`;
 }
@@ -674,6 +683,8 @@ document.addEventListener('change', async e => {
   if (d.agenda) { const v = t.value ? new Date(t.value).toISOString() : null; return act(() => store.update(d.agenda, {agenda_at: v}, v ? `Agenda: ${fmtDT(v)}` : 'Agenda borrada'), v ? 'Seguimiento programado' : null); }
   if (d.edit && S.openId) { const v = t.type === 'number' ? (+t.value || null) : t.value.trim(); return act(() => store.update(S.openId, {[d.edit]: v}, null), 'Guardado'); }
   if (t.id === 'fp') { S.fProduct = t.value; return render(); }
+  if (t.id === 'fm') { S.fMonth = t.value; return render(); }
+  if (t.id === 'wamsg') { S.settings.waMsg = t.value.trim(); await store.saveSettings(S.settings); return toast('Guardado'); }
   if (t.id === 'pp') { S.pProduct = t.value; return render(); }
   if (d.set) { S.settings[d.set][+d.i] = t.value.trim(); await store.saveSettings(S.settings); return toast('Guardado'); }
   if (t.id === 'workday') { S.settings.workday = t.value.trim(); await store.saveSettings(S.settings); renderNav(); return toast('Guardado'); }
