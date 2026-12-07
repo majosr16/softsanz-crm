@@ -398,7 +398,7 @@ const ownNotes = l => (l.notes_text || '').split('\n').filter(x => x.trim() && !
 const contacted = l => !!(l.last_contact_at || ownNotes(l) || l.interest || l.agenda_at || l.status !== 'open');
 const telHref = l => 'tel:' + String(l.phone || '').replace(/\s/g, '');
 const IS_MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-const waHref = l => { const t = !contacted(l) && waText(l) ? encodeURIComponent(waText(l)) : '';
+const waHref = l => { const t = !l.last_contact_at && l.status === 'open' && waText(l) ? encodeURIComponent(waText(l)) : '';
   return IS_MOBILE ? 'https://wa.me/' + normPhone(l.phone) + (t ? '?text=' + t : '') : 'https://web.whatsapp.com/send?phone=' + normPhone(l.phone) + (t ? '&text=' + t : ''); };
 const waText = l => ((S.settings.waMsgs || {})[l.product] || '').trim() || S.settings.waMsg || '';
 const ym = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
@@ -665,7 +665,7 @@ document.addEventListener('click', async e => {
   if (t.id === 'dclose') return closeDrawer();
   if (d.medio) { const l = leadById(d.id), v = l.medio === d.medio ? null : d.medio;
     return act(() => store.update(d.id, {medio: v}, v ? `Prefiere ${v === 'W' ? 'WhatsApp' : 'llamada'}` : 'Preferencia de contacto borrada')); }
-  if (d.contact) { const v = d.contact; act(() => store.update(d.id, {last_contact_at: new Date().toISOString()}, v === 'W' ? 'WhatsApp abierto desde el CRM' : 'Llamada desde el CRM')); return; }
+  if (d.contact) { const v = d.contact; if (v === 'W') { const l = leadById(d.id); if (l && waText(l)) navigator.clipboard?.writeText(waText(l)).then(() => toast('Mensaje copiado: si no aparece, pégalo con Ctrl+V'), () => {}); } act(() => store.update(d.id, {last_contact_at: new Date().toISOString()}, v === 'W' ? 'WhatsApp abierto desde el CRM' : 'Llamada desde el CRM')); return; }
   if (d.star) { const l = leadById(d.id), n = +d.star === l.interest ? 0 : +d.star; return act(() => store.update(d.id, {interest: n}, `Interés: ${n}/5`)); }
   if (d.vcf) return saveContact(leadById(d.vcf));
   if (d.win) return askWin(d.win);
