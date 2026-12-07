@@ -377,7 +377,7 @@ async function loginScreen(sb) {
 
 /* ============================== Estado y navegación ============================== */
 const store = CFG ? SupaStore : DemoStore;
-const S = {view: 'hoy', leads: [], settings: DEFAULT_SETTINGS, q: '', fProduct: '', fStatus: 'todos', period: '30', openId: null, tab: 'contacto'};
+const S = {view: 'hoy', leads: [], settings: DEFAULT_SETTINGS, q: '', fProduct: '', fStatus: 'todos', period: '30', pProduct: '', openId: null, tab: 'contacto'};
 const VIEWS = [['hoy','Hoy'],['leads','Leads'],['panel','Panel'],['ajustes','Ajustes']];
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -393,7 +393,8 @@ function saveContact(l) {
   const url = URL.createObjectURL(new Blob([vcf], {type: 'text/vcard;charset=utf-8'}));
   location.href = url; setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-const contacted = l => !!(l.last_contact_at || (l.notes_text || '').trim() || l.interest || l.agenda_at || l.status !== 'open');
+const ownNotes = l => (l.notes_text || '').split('\n').filter(x => x.trim() && !/^Importado de/.test(x.trim())).join('\n');
+const contacted = l => !!(l.last_contact_at || ownNotes(l) || l.interest || l.agenda_at || l.status !== 'open');
 const telHref = l => 'tel:' + String(l.phone || '').replace(/\s/g, '');
 const waHref = l => 'https://wa.me/' + normPhone(l.phone);
 const appendNote = (cur, text) => [`${fmtDate(new Date().toISOString())}: ${text}`, cur || ''].filter(Boolean).join('\n');
@@ -413,7 +414,7 @@ function renderNav() {
 function filteredLeads() {
   const q = S.q.trim().toLowerCase(), qd = q.replace(/\D/g, '');
   return S.leads.filter(l => {
-    if (S.fProduct && l.product !== S.fProduct) return false;
+    if (S.fProduct && (S.fProduct === '-' ? !!l.product : l.product !== S.fProduct)) return false;
     if (S.fStatus === 'sin' && !(l.status === 'open' && !contacted(l))) return false;
     if (S.fStatus === 'curso' && !(l.status === 'open' && contacted(l))) return false;
     if (S.fStatus === 'won' && l.status !== 'won') return false;
@@ -448,7 +449,7 @@ function viewLeads() {
   return `<div class="head"><div><h1>Leads</h1><div class="sub">${rows.length} de ${S.leads.length} · la hoja de Francisco</div></div>
       <div style="display:flex;gap:8px"><button class="btn" id="csv">Exportar CSV</button><button class="btn pri" id="newlead">+ Nuevo lead</button></div></div>
     <div class="tools"><div class="search">${ICON.search}<input id="q" placeholder="Buscar por nombre, teléfono, empresa o ID" value="${esc(S.q)}"></div>
-      <select class="f" id="fp"><option value="">Todos los productos</option>${S.settings.products.map(p => `<option ${S.fProduct === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+      <select class="f" id="fp"><option value="">Todos los productos</option>${S.settings.products.map(p => `<option ${S.fProduct === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}<option value="-" ${S.fProduct === '-' ? 'selected' : ''}>Sin asignar</option></select>
       <div class="seg">${seg.map(([k, n]) => `<button class="${S.fStatus === k ? 'on' : ''}" data-fs="${k}">${n}</button>`).join('')}</div></div>
     ${table}<div class="lcards">${cards}</div>`;
 }
@@ -483,11 +484,12 @@ function periodRange() {
   if (S.period === '7') return [new Date(t0.getTime() - 6 * 864e5), now];
   if (S.period === '30') return [new Date(t0.getTime() - 29 * 864e5), now];
   if (S.period === 'mes') return [new Date(now.getFullYear(), now.getMonth(), 1), now];
+  if (S.period === 'todo') return [new Date(2000, 0, 1), now];
   if (S.period === 'prev') return [new Date(now.getFullYear(), now.getMonth() - 1, 1), new Date(now.getFullYear(), now.getMonth(), 1)];
 }
 function viewPanel() {
   const [a, b] = periodRange();
-  const L = S.leads.filter(l => { const t = new Date(l.created_at); return t >= a && t < b; });
+  const L = S.leads.filter(l => { const t = new Date(l.created_at); return t >= a && t < b && (!S.pProduct || (S.pProduct === '-' ? !l.product : l.product === S.pProduct)); });
   const won = L.filter(l => l.status === 'won'), lost = L.filter(l => l.status === 'lost');
   const contactedL = L.filter(contacted), revenue = won.reduce((s, l) => s + (+l.sale_amount || 0), 0);
   const small = L.length < 20, ind = small ? ' <span class="note-ind">Indicativo</span>' : '';
@@ -505,9 +507,10 @@ function viewPanel() {
   const lossRows = Object.entries(lost.reduce((m, l) => (m[l.lost_reason || 'Sin motivo'] = (m[l.lost_reason || 'Sin motivo'] || 0) + 1, m), {})).sort((x, y) => y[1] - x[1]);
   const intRows = [5,4,3,2,1].map(n => [`${'★'.repeat(n)}`, L.filter(l => l.interest === n).length]).concat([['Sin valorar', L.filter(l => !l.interest).length]]);
   const adRows = Object.entries(L.reduce((m, l) => { const k = l.source?.ad_name || 'Sin anuncio'; (m[k] = m[k] || [0, 0])[0]++; if (l.status === 'won') m[k][1]++; return m; }, {})).map(([k, [n, w]]) => [k, n, w]).sort((x, y) => y[1] - x[1]);
-  const per = [['hoy','Hoy'],['7','7 días'],['30','30 días'],['mes','Este mes'],['prev','Mes anterior']];
+  const per = [['hoy','Hoy'],['7','7 días'],['30','30 días'],['mes','Este mes'],['prev','Mes anterior'],['todo','Todo']];
   return `<div class="head"><div><h1>Panel</h1><div class="sub">${fmtDate(a)} – ${fmtDate(new Date(b - 1))} · ${L.length} leads${small ? ' · con menos de 20 leads las cifras son orientativas' : ''}</div></div>
-      <div class="seg">${per.map(([k, n]) => `<button class="${S.period === k ? 'on' : ''}" data-per="${k}">${n}</button>`).join('')}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="f" id="pp"><option value="">Todos los productos</option>${S.settings.products.map(p => `<option ${S.pProduct === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}<option value="-" ${S.pProduct === '-' ? 'selected' : ''}>Sin asignar</option></select>
+      <div class="seg">${per.map(([k, n]) => `<button class="${S.period === k ? 'on' : ''}" data-per="${k}">${n}</button>`).join('')}</div></div></div>
     <div class="kpis">
       ${kpi('Leads recibidos', L.length, `${L.filter(l => l.status === 'open' && !contacted(l)).length} sin contactar`)}
       ${kpi('Contactados', contactedL.length, pct(contactedL.length, L.length) + ' del total')}
@@ -671,6 +674,7 @@ document.addEventListener('change', async e => {
   if (d.agenda) { const v = t.value ? new Date(t.value).toISOString() : null; return act(() => store.update(d.agenda, {agenda_at: v}, v ? `Agenda: ${fmtDT(v)}` : 'Agenda borrada'), v ? 'Seguimiento programado' : null); }
   if (d.edit && S.openId) { const v = t.type === 'number' ? (+t.value || null) : t.value.trim(); return act(() => store.update(S.openId, {[d.edit]: v}, null), 'Guardado'); }
   if (t.id === 'fp') { S.fProduct = t.value; return render(); }
+  if (t.id === 'pp') { S.pProduct = t.value; return render(); }
   if (d.set) { S.settings[d.set][+d.i] = t.value.trim(); await store.saveSettings(S.settings); return toast('Guardado'); }
   if (t.id === 'workday') { S.settings.workday = t.value.trim(); await store.saveSettings(S.settings); renderNav(); return toast('Guardado'); }
 });
