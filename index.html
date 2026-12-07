@@ -353,8 +353,10 @@ const SupaStore = {
 };
 
 async function loginScreen(sb) {
+  const standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   $('#main').innerHTML = `<div style="max-width:380px;margin:12vh auto 0;width:100%" class="card"><div style="padding:24px">
     <div class="brand" style="padding:0 0 16px"><div class="logo">S</div><div><b>Softsanz CRM</b><small>Acceso sin contraseña</small></div></div>
+    ${standalone ? `<p style="font-size:13.5px;background:var(--amber-soft);color:#6B4A00;border-radius:10px;padding:10px 12px;margin:0 0 14px">Este icono no comparte la sesión con Safari. Bórralo, abre la web en Safari y vuelve a añadirla a la pantalla de inicio con <b>«Abrir como app web» desactivado</b>.</p>` : ''}
     <div class="fld" style="grid-template-columns:1fr"><label>Tu email</label><input id="le" type="email" autocomplete="email" inputmode="email"></div>
     <button class="btn pri" id="lb" style="width:100%;justify-content:center;margin-top:8px;height:44px">Enviarme el enlace de acceso</button>
     <p id="lerr" style="font-size:13.5px;color:var(--ink-2);margin:14px 0 0">Te llega un correo con un enlace. Ábrelo en este mismo móvil u ordenador y ya no tendrás que volver a entrar aquí.</p></div></div>`;
@@ -368,8 +370,7 @@ async function loginScreen(sb) {
     const msg = !error ? '' : error.status === 429 ? 'Se han pedido demasiados enlaces seguidos. Espera una hora o usa el último enlace que te llegó al correo.'
       : /not allowed|signups|not found/i.test(error.message || '') ? 'Ese email no tiene acceso al CRM. Pide a Majo que te dé de alta.'
       : 'No se ha podido enviar el enlace. Revisa el email e inténtalo otra vez.';
-    $('#lerr').innerHTML = error ? `<span style="color:var(--red)">${msg}</span>`
-      : `<b>Listo.</b> Abre el correo que te hemos enviado a ${esc(email)} y pulsa el enlace.`;
+    $('#lerr').innerHTML = error ? `<span style="color:var(--red)">${msg}</span>` : `<b>Listo.</b> Abre el correo que te hemos enviado a ${esc(email)} y pulsa el enlace.`;
   };
   await new Promise(() => {});
 }
