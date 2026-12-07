@@ -365,7 +365,10 @@ async function loginScreen(sb) {
     $('#lb').disabled = true;
     const {error} = await sb.auth.signInWithOtp({email, options: {shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname}});
     $('#lb').disabled = false;
-    $('#lerr').innerHTML = error ? '<span style="color:var(--red)">Ese email no tiene acceso al CRM o ha habido un error. Revísalo e inténtalo otra vez.</span>'
+    const msg = !error ? '' : error.status === 429 ? 'Se han pedido demasiados enlaces seguidos. Espera una hora o usa el último enlace que te llegó al correo.'
+      : /not allowed|signups|not found/i.test(error.message || '') ? 'Ese email no tiene acceso al CRM. Pide a Majo que te dé de alta.'
+      : 'No se ha podido enviar el enlace. Revisa el email e inténtalo otra vez.';
+    $('#lerr').innerHTML = error ? `<span style="color:var(--red)">${msg}</span>`
       : `<b>Listo.</b> Abre el correo que te hemos enviado a ${esc(email)} y pulsa el enlace.`;
   };
   await new Promise(() => {});
