@@ -80,6 +80,9 @@ table.t{border-collapse:separate;border-spacing:0;width:100%;min-width:980px}
 .agenda{height:30px;border:1px solid var(--line);border-radius:8px;padding:0 6px;background:var(--card);font-size:12.5px;width:150px}
 .agenda.late{border-color:#F3B5B5;background:var(--red-soft);color:var(--red)}
 .agenda.today{border-color:#B9CEFF;background:var(--blue-soft);color:var(--blue-ink)}
+.agw{display:inline-flex;gap:6px;align-items:center}
+.done{width:30px;height:30px;border-radius:50%;border:1.5px solid #9AD3B0;background:#EAF7EF;color:#1E8A4C;display:grid;place-items:center;font-size:16px;font-weight:700;line-height:1;flex:none}
+.done:hover{background:#1E8A4C;color:#fff;border-color:#1E8A4C}
 .venta{display:inline-flex;gap:6px}
 .vb{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;color:var(--ink-3)}
 .vb svg{width:16px;height:16px}
@@ -437,7 +440,8 @@ function filteredLeads() {
 const productPill = p => `<span class="pill ${PRODUCT_CLASS[p] || ''}">${esc(p || 'Sin asignar')}</span>`;
 const medioCtl = l => `<span class="medio"><button class="${l.medio === 'W' ? 'on' : ''}" data-medio="W" data-id="${l.id}" title="Prefiere WhatsApp">W</button><button class="${l.medio === 'LL' ? 'on' : ''}" data-medio="LL" data-id="${l.id}" title="Prefiere llamada">LL</button></span>`;
 const starsCtl = l => `<span class="stars" role="radiogroup" aria-label="Interés">${[1,2,3,4,5].map(n => `<button class="${n <= l.interest ? 'on' : ''}" data-star="${n}" data-id="${l.id}" aria-label="${n} de 5">★</button>`).join('')}</span>`;
-const agendaCtl = l => `<input type="datetime-local" class="agenda ${isLate(l) ? 'late' : isToday(l) ? 'today' : ''}" data-agenda="${l.id}" value="${toLocalInput(l.agenda_at)}" aria-label="Agenda">`;
+const doneBtn = l => l.agenda_at && l.status === 'open' ? `<button class="done" data-done="${l.id}" title="Ya le he llamado">✓</button>` : '';
+const agendaCtl = l => `<span class="agw"><input type="datetime-local" class="agenda ${isLate(l) ? 'late' : isToday(l) ? 'today' : ''}" data-agenda="${l.id}" value="${toLocalInput(l.agenda_at)}" aria-label="Agenda">${doneBtn(l)}</span>`;
 const ventaCtl = l => `<span class="venta"><button class="vb ${l.status === 'won' ? 'won' : ''}" data-win="${l.id}" title="Ganada">${ICON.check}</button><button class="vb ${l.status === 'lost' ? 'lost' : ''}" data-lose="${l.id}" title="Perdida">${ICON.x}</button></span>`;
 const noteLine = l => noteBox(l);
 
@@ -491,7 +495,7 @@ function viewHoy() {
   const nuevos = open.filter(l => !contacted(l) && new Date(l.created_at) >= hace14).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const prio = open.filter(l => l.interest >= 4 && !agenda.includes(l) && ym(l.created_at) === thisMonth()).sort((a, b) => b.interest - a.interest);
   const item = (l, meta) => `<div class="item"><div class="grow"><div class="nm" data-open="${l.id}">${esc(fullName(l))}</div><div class="meta">${meta}</div></div>
-    <a class="ib call" href="${telHref(l)}" title="Llamar" data-contact="LL" data-id="${l.id}">${ICON.phone}</a><a class="ib" href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" title="WhatsApp" data-contact="W" data-id="${l.id}">${ICON.wa}</a><button class="ib" data-vcf="${l.id}" title="Guardar en contactos">${ICON.user}</button><button class="ib" data-addnote="${l.id}" title="Añadir nota">${ICON.note}</button></div>`;
+    <a class="ib call" href="${telHref(l)}" title="Llamar" data-contact="LL" data-id="${l.id}">${ICON.phone}</a><a class="ib" href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" title="WhatsApp" data-contact="W" data-id="${l.id}">${ICON.wa}</a><button class="ib" data-vcf="${l.id}" title="Guardar en contactos">${ICON.user}</button><button class="ib" data-addnote="${l.id}" title="Añadir nota">${ICON.note}</button>${doneBtn(l)}</div>`;
   const sec = (title, color, list, meta, none) => `<section class="card sec"><h3><span class="dot" style="background:${color}"></span>${title} <span class="n">${list.length}</span></h3>${list.length ? list.slice(0, 12).map(l => item(l, meta(l))).join('') : `<div class="none">${none}</div>`}</section>`;
   const d = new Date(), day = d.toLocaleDateString('es-ES', {weekday: 'long', day: 'numeric', month: 'long'});
   return `<div class="head"><div><h1>Hoy</h1><div class="sub" style="text-transform:capitalize">${day}</div></div></div>
@@ -685,6 +689,7 @@ document.addEventListener('click', async e => {
   if (d.win) return askWin(d.win);
   if (d.lose) return askLose(d.lose);
   if (d.addnote) return askNote(d.addnote);
+  if (d.done) { const l = leadById(d.done); return act(() => store.update(d.done, {agenda_at: null, last_contact_at: new Date().toISOString()}, `Llamada hecha (estaba agendada para ${fmtDT(l.agenda_at)})`), 'Marcado como llamado'); }
   if (d.fs) { S.fStatus = d.fs; return render(); }
   if (d.per) { S.period = d.per; return render(); }
   if (t.id === 'newlead') return askNewLead();
