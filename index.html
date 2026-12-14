@@ -134,7 +134,7 @@ table.t{border-collapse:separate;border-spacing:0;width:100%;min-width:980px}
 .chart{padding:16px 18px}
 .chart h4{margin:0 0 2px;font-size:14px}
 .chart .cs{color:var(--ink-3);font-size:12.5px;margin-bottom:12px}
-.hb{display:grid;grid-template-columns:110px 1fr 70px;align-items:center;gap:10px;margin:7px 0;font-size:13px}
+.hb{display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:10px;margin:7px 0;font-size:13px}
 .hb .bar{height:10px;border-radius:5px;background:var(--line-2);overflow:hidden}
 .hb .bar i{display:block;height:100%;border-radius:5px;background:var(--blue)}
 .hb .v{text-align:right;color:var(--ink-2);font-variant-numeric:tabular-nums}
@@ -191,7 +191,7 @@ textarea.ta{height:84px;padding:9px 10px;resize:vertical}
   .kv{grid-template-columns:1fr}
   .kv dt{margin-top:6px}
   .charts{grid-template-columns:1fr}
-  .hb{grid-template-columns:90px 1fr 64px}
+  .hb{grid-template-columns:90px 1fr auto}
 }
 </style>
 </head>
@@ -221,6 +221,7 @@ const pad = n => String(n).padStart(2, '0');
 const fmtDate = iso => { if (!iso) return ''; const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`; };
 const fmtDT = iso => { if (!iso) return ''; const d = new Date(iso); return `${fmtDate(iso)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const toLocalInput = iso => { if (!iso) return ''; const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const eur2 = n => (n || 0).toLocaleString('es-ES', {style:'currency', currency:'EUR', minimumFractionDigits:2, maximumFractionDigits:2});
 const eur = n => (n || 0).toLocaleString('es-ES', {style:'currency', currency:'EUR', maximumFractionDigits:0});
 const startOfDay = d => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
 const normPhone = p => { let d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '34' + d; return d; };
@@ -524,6 +525,15 @@ function viewPanel() {
   const small = L.length < 20, ind = small ? ' <span class="note-ind">Indicativo</span>' : '';
   const pct = (x, y) => y ? Math.round(x / y * 100) + ' %' : '—';
   const kpi = (l, v, s) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+  const MS = (S.settings.metaSpend && S.settings.metaSpend.rows) || [];
+  const dKey = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const aK = dKey(a), bK = dKey(new Date(b - 1));
+  const SP = MS.filter(r => r.d >= aK && r.d <= bK && (!S.pProduct || r.p === S.pProduct));
+  const spend = SP.reduce((t, r) => t + (+r.s || 0), 0), hasSpend = MS.length > 0;
+  const spendAd = SP.reduce((m, r) => (m[r.ad] = (m[r.ad] || 0) + (+r.s || 0), m), {});
+  const metaL = L.filter(l => l.source?.type === 'meta'), metaWon = metaL.filter(l => l.status === 'won');
+  const qualL = metaL.filter(l => (l.interest || 0) >= 3);
+  const upd = S.settings.metaSpend?.updated_at ? 'Meta actualizado ' + fmtDate(S.settings.metaSpend.updated_at) : '';
   const na = l => `<div class="card kpi na"><div class="l">${l}</div><div class="v">Sin datos de Meta</div><div class="s">Llegará con la inversión por anuncio</div></div>`;
   // leads por día
   const days = Math.max(1, Math.round((startOfDay(b - 1) - startOfDay(a)) / 864e5) + 1), byDay = Array(days).fill(0), wonDay = Array(days).fill(0);
@@ -531,7 +541,7 @@ function viewPanel() {
   const maxD = Math.max(1, ...byDay), W = 640, H = 150, bw = W / days;
   const bars = byDay.map((v, i) => `<rect x="${i * bw + bw * .18}" y="${H - v / maxD * (H - 16)}" width="${bw * .64}" height="${v / maxD * (H - 16)}" rx="2" fill="#0A5BFF" opacity=".85"><title>${fmtDate(new Date(a.getTime() + i * 864e5))}: ${v} leads</title></rect>` +
     (wonDay[i] ? `<rect x="${i * bw + bw * .18}" y="${H - wonDay[i] / maxD * (H - 16)}" width="${bw * .64}" height="${wonDay[i] / maxD * (H - 16)}" rx="2" fill="#1F9D55"/>` : '')).join('');
-  const hbars = (rows, fmt) => { const m = Math.max(1, ...rows.map(r => r[1])); return rows.length ? rows.map(([k, v, extra]) => `<div class="hb"><span>${esc(k)}</span><span class="bar"><i style="width:${v / m * 100}%"></i></span><span class="v">${fmt ? fmt(v, extra) : v}</span></div>`).join('') : '<div class="sub">Sin datos en este periodo.</div>'; };
+  const hbars = (rows, fmt) => { const m = Math.max(1, ...rows.map(r => r[1])); return rows.length ? rows.map(([k, v, extra]) => `<div class="hb"><span>${esc(k)}</span><span class="bar"><i style="width:${v / m * 100}%"></i></span><span class="v">${fmt ? fmt(v, extra, k) : v}</span></div>`).join('') : '<div class="sub">Sin datos en este periodo.</div>'; };
   const prodRows = S.settings.products.map(p => { const pl = L.filter(l => l.product === p); return [p, pl.length, pl.filter(l => l.status === 'won').length]; }).filter(r => r[1]);
   const lossRows = Object.entries(lost.reduce((m, l) => (m[l.lost_reason || 'Sin motivo'] = (m[l.lost_reason || 'Sin motivo'] || 0) + 1, m), {})).sort((x, y) => y[1] - x[1]);
   const intRows = [5,4,3,2,1].map(n => [`${'★'.repeat(n)}`, L.filter(l => l.interest === n).length]).concat([['Sin valorar', L.filter(l => !l.interest).length]]);
@@ -547,13 +557,17 @@ function viewPanel() {
       ${kpi('Conversión' + ind, pct(won.length, L.length), 'ventas / leads')}
       ${kpi('Facturación', eur(revenue), 'sin IVA · no es beneficio')}
       ${kpi('Importe medio', won.length ? eur(revenue / won.length) : '—', 'por venta')}
-      ${na('Coste por lead')}${na('Coste por cliente')}
+      ${hasSpend ? kpi('Inversión Meta', eur2(spend), upd)
+        + kpi('Coste por lead', metaL.length ? eur2(spend / metaL.length) : '—', `${metaL.length} leads de Meta`)
+        + kpi('Coste por lead cualificado', qualL.length ? eur2(spend / qualL.length) : '—', `${qualL.length} con 3+ estrellas`)
+        + kpi('Coste por cliente', metaWon.length ? eur2(spend / metaWon.length) : '—', `${metaWon.length} ventas de Meta`)
+        : na('Coste por lead') + na('Coste por cliente')}
     </div>
     <div class="charts">
       <div class="card chart" style="grid-column:1/-1"><h4>Leads por día</h4><div class="cs"><span style="color:var(--blue)">■</span> leads · <span style="color:var(--green)">■</span> acabaron en venta</div>
         <svg viewBox="0 0 ${W} ${H}" width="100%" height="160" preserveAspectRatio="none" role="img" aria-label="Leads por día">${bars}</svg></div>
       <div class="card chart"><h4>Leads y ventas por producto</h4><div class="cs">leads · ventas</div>${hbars(prodRows, (v, w) => `${v} · ${w}`)}</div>
-      <div class="card chart"><h4>Leads y ventas por anuncio</h4><div class="cs">dato de Meta (anuncio) + dato del CRM (venta)</div>${hbars(adRows, (v, w) => `${v} · ${w}`)}</div>
+      <div class="card chart"><h4>Leads y ventas por anuncio</h4><div class="cs">leads · ventas${hasSpend ? ' · gasto · coste por lead' : ''}</div>${hbars(adRows, (v, w, k) => `${v} · ${w}` + (hasSpend && spendAd[k] != null ? ` · ${eur2(spendAd[k])} · ${eur2(spendAd[k] / v)}` : ''))}</div>
       <div class="card chart"><h4>Motivos de pérdida</h4><div class="cs">${lost.length} leads perdidos</div>${hbars(lossRows)}${lost.filter(l => l.lost_detail).slice(0, 3).map(l => `<div style="margin-top:10px;padding:8px 10px;background:var(--line-2);border-radius:8px;font-size:13px"><b data-open="${l.id}" style="cursor:pointer">${esc(fullName(l))}</b> · ${esc(l.lost_detail)}</div>`).join('')}</div>
       <div class="card chart"><h4>Interés que marca Francisco</h4><div class="cs">estrellas por lead</div>${hbars(intRows)}</div>
     </div>`;
