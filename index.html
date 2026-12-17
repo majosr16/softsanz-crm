@@ -422,22 +422,13 @@ const photoPng = url => PHOTO_CACHE[url] || (PHOTO_CACHE[url] = fetch(url).then(
 const waChatHref = l => IS_MOBILE ? 'https://wa.me/' + normPhone(l.phone) : 'https://web.whatsapp.com/send?phone=' + normPhone(l.phone);
 /* El botón Foto es un enlace al chat de WhatsApp (se abre igual que el botón WhatsApp);
    al pulsarlo, antes de abrirse, se copia la portada del anuncio */
-function sendPhoto(id, e) {
+/* El botón Foto es un enlace al chat de WhatsApp, igual que el botón WhatsApp (que abre bien en iPhone):
+   al tocarlo se copia la portada y el propio enlace abre el chat */
+function sendPhoto(id) {
   const l = leadById(id), url = l && adPhoto(l); if (!url) return;
-  const failed = msg => { toast(msg); if (!IS_MOBILE) window.open(url, '_blank'); };
-  let p;
-  try { p = navigator.clipboard.write([new ClipboardItem({'image/png': PHOTO_READY[url] || photoPng(url)})]); }
-  catch (err) { failed('Este navegador no copia fotos: mantén pulsada la foto para guardarla'); return; }
-  if (IS_MOBILE) {
-    /* En el móvil: primero se copia la foto y después se abre la app de WhatsApp en el chat del cliente */
-    e && e.preventDefault();
-    const go = () => { location.href = waChatHref(l); };
-    const t = setTimeout(go, 1200);
-    p.then(() => { clearTimeout(t); toast('Foto copiada: pégala en el chat y envíala'); go(); },
-           () => { clearTimeout(t); toast('No se pudo copiar la foto'); go(); });
-  } else {
-    p.then(() => toast('Foto copiada: pégala en el chat y envíala'), () => failed('No se pudo copiar la foto: se abre para guardarla'));
-  }
+  try { navigator.clipboard.write([new ClipboardItem({'image/png': PHOTO_READY[url] || photoPng(url)})])
+          .then(() => toast('Foto copiada: pégala en el chat y envíala'), () => toast('No se pudo copiar la foto')); }
+  catch (err) { toast('Este navegador no copia fotos'); }
 }
 /* Precarga las portadas para que la copia sea instantánea */
 setTimeout(() => Object.keys(ADS).forEach(k => photoPng('portadas/' + k + '.jpg?v=2').catch(() => {})), 1500);
@@ -726,7 +717,7 @@ function exportCSV() {
 document.addEventListener('click', async e => {
   const t = e.target.closest('button,a,[data-open]'); if (!t) { if (e.target.id === 'scrim') { closeModal(); closeDrawer(); } return; }
   const d = t.dataset;
-  if (d.photo) { sendPhoto(d.photo, e); return; }
+  if (d.photo) { sendPhoto(d.photo); return; }
   if (d.go) return go(d.go);
   if (d.open) { e.preventDefault(); closeModal(); return openLead(d.open, d.tab); }
   if (d.tab && t.closest('#drawer')) { S.tab = d.tab; return renderDrawer(); }
