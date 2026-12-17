@@ -417,22 +417,29 @@ const adName = l => (l.source && (l.source.ad_name || (ADS[l.source.ad_id] || {}
 const adPhoto = l => (l.source && ADS[l.source.ad_id]) ? 'portadas/' + l.source.ad_id + '.jpg?v=2' : '';
 const ICON_IMG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>';
 const photoBtn = (l, small) => adPhoto(l) ? (small ? `<button class="ib" data-photo="${l.id}" title="Foto del anuncio">${ICON_IMG}</button>` : `<button data-photo="${l.id}" title="Copia la portada del anuncio y abre su chat">${ICON_IMG}Foto</button>`) : '';
-const PHOTO_CACHE = {};
-const photoPng = url => PHOTO_CACHE[url] || (PHOTO_CACHE[url] = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => createImageBitmap(b)).then(bm => { const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); return new Promise(res => c.toBlob(res, 'image/png')); }));
+const PHOTO_CACHE = {}, PHOTO_READY = {};
+const photoPng = url => PHOTO_CACHE[url] || (PHOTO_CACHE[url] = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => createImageBitmap(b)).then(bm => { const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); return new Promise(res => c.toBlob(res, 'image/png')); }).then(png => (PHOTO_READY[url] = png)).catch(e => { delete PHOTO_CACHE[url]; throw e; }));
 const waChatHref = l => IS_MOBILE ? 'https://wa.me/' + normPhone(l.phone) : 'https://web.whatsapp.com/send?phone=' + normPhone(l.phone);
 function sendPhoto(id) {
   const l = leadById(id), url = l && adPhoto(l); if (!url) return;
   const openChat = () => window.open(waChatHref(l), IS_MOBILE ? '_blank' : 'whatsapp');
-  const fallback = msg => { toast(msg); window.open(url, '_blank'); openChat(); };
+  const failed = msg => { toast(msg); window.open(url, '_blank'); };
+  const ready = PHOTO_READY[url];
   let p;
-  try { p = navigator.clipboard.write([new ClipboardItem({'image/png': photoPng(url)})]); }
-  catch (err) { return fallback('Este navegador no copia fotos: se abre para guardarla'); }
-  /* Se abre WhatsApp solo cuando la foto ya está copiada: si se abre antes, la página pierde el foco y la copia falla */
-  p.then(() => { toast('Foto copiada: pégala en el chat y envíala'); openChat(); },
-         () => fallback('No se pudo copiar la foto: se abre para guardarla'));
+  try { p = navigator.clipboard.write([new ClipboardItem({'image/png': ready || photoPng(url)})]); }
+  catch (err) { openChat(); return failed('Este navegador no copia fotos: se abre para guardarla'); }
+  if (ready || IS_MOBILE) {
+    /* Foto ya preparada: se copia y el chat se abre en el mismo clic, para que el navegador no lo bloquee */
+    openChat();
+    p.then(() => toast('Foto copiada: pégala en el chat y envíala'), () => failed('No se pudo copiar la foto: se abre para guardarla'));
+  } else {
+    /* Foto aún cargando: primero se copia y después se abre el chat */
+    p.then(() => { toast('Foto copiada: pégala en el chat y envíala'); openChat(); },
+           () => { openChat(); failed('No se pudo copiar la foto: se abre para guardarla'); });
+  }
 }
 /* Precarga las portadas para que la copia sea instantánea */
-setTimeout(() => Object.keys(ADS).forEach(k => photoPng('portadas/' + k + '.jpg?v=2').catch(() => { delete PHOTO_CACHE['portadas/' + k + '.jpg?v=2']; })), 1500);
+setTimeout(() => Object.keys(ADS).forEach(k => photoPng('portadas/' + k + '.jpg?v=2').catch(() => {})), 1500);
 const waText = l => ((S.settings.waMsgs || {})[l.product] || '').trim() || S.settings.waMsg || '';
 const ym = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
 const thisMonth = () => ym(new Date());
