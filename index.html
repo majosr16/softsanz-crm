@@ -425,9 +425,9 @@ const waChatHref = l => IS_MOBILE ? 'https://wa.me/' + normPhone(l.phone) : 'htt
    1) copia la foto, 2) botón verde «Abrir chat de WhatsApp» (un enlace normal, como el botón WhatsApp). */
 function sendPhoto(id, e) {
   const l = leadById(id), url = l && adPhoto(l); if (!url) return;
-  if (IS_MOBILE && e) e.preventDefault();
-  const ask = ok => { if (!IS_MOBILE) return;
-    modal(`<h3>${ok ? 'Foto copiada' : 'No se pudo copiar la foto'}</h3><p>${ok ? 'Abre el chat, mantén pulsado en el mensaje y toca «Pegar».' : 'Mantén pulsada la foto para guardarla y envíala desde el chat.'}</p>${ok ? '' : `<img src="${url}" style="width:100%;border-radius:10px;margin:0 0 12px">`}<a class="btn pri" href="${waChatHref(l)}" target="_blank" rel="noopener" data-closemodal="1" style="width:100%;justify-content:center;height:46px;background:#25D366;border-color:#25D366">Abrir chat de WhatsApp</a>`); };
+  if (e) e.preventDefault();
+  const ask = ok => {
+    modal(`<h3>${ok ? 'Foto copiada' : 'No se pudo copiar la foto'}</h3><p>${ok ? 'Abre el chat, mantén pulsado en el mensaje y toca «Pegar» (en el ordenador, Ctrl+V).' : 'Mantén pulsada la foto para guardarla y envíala desde el chat.'}</p>${ok ? '' : `<img src="${url}" style="width:100%;border-radius:10px;margin:0 0 12px">`}<a class="btn pri" href="${waChatHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" data-closemodal="1" style="width:100%;justify-content:center;height:46px;background:#25D366;border-color:#25D366">Abrir chat de WhatsApp</a>`); };
   try { navigator.clipboard.write([new ClipboardItem({'image/png': PHOTO_READY[url] || photoPng(url)})])
           .then(() => { toast('Foto copiada: pégala en el chat y envíala'); ask(true); }, () => { toast('No se pudo copiar la foto'); ask(false); }); }
   catch (err) { toast('Este navegador no copia fotos'); ask(false); }
