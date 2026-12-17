@@ -414,7 +414,7 @@ const ADS = {
   '120255170792720735': {n: 'TPV_DoblePantalla_reactivado_dic26'}
 };
 const adName = l => (l.source && (l.source.ad_name || (ADS[l.source.ad_id] || {}).n)) || 'Sin anuncio';
-const adPhoto = l => (l.source && ADS[l.source.ad_id]) ? 'portadas/' + l.source.ad_id + '.jpg' : '';
+const adPhoto = l => (l.source && ADS[l.source.ad_id]) ? 'portadas/' + l.source.ad_id + '.jpg?v=2' : '';
 const ICON_IMG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>';
 const photoBtn = (l, small) => adPhoto(l) ? (small ? `<button class="ib" data-photo="${l.id}" title="Foto del anuncio">${ICON_IMG}</button>` : `<button data-photo="${l.id}" title="Copia la portada del anuncio y abre su chat">${ICON_IMG}Foto</button>`) : '';
 const PHOTO_CACHE = {};
