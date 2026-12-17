@@ -416,27 +416,18 @@ const ADS = {
 const adName = l => (l.source && (l.source.ad_name || (ADS[l.source.ad_id] || {}).n)) || 'Sin anuncio';
 const adPhoto = l => (l.source && ADS[l.source.ad_id]) ? 'portadas/' + l.source.ad_id + '.jpg?v=2' : '';
 const ICON_IMG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>';
-const photoBtn = (l, small) => adPhoto(l) ? (small ? `<button class="ib" data-photo="${l.id}" title="Foto del anuncio">${ICON_IMG}</button>` : `<button data-photo="${l.id}" title="Copia la portada del anuncio y abre su chat">${ICON_IMG}Foto</button>`) : '';
+const photoBtn = (l, small) => { if (!adPhoto(l)) return ''; const h = `href="${waChatHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" data-photo="${l.id}"`; return small ? `<a class="ib" ${h} title="Foto del anuncio">${ICON_IMG}</a>` : `<a ${h} title="Copia la portada del anuncio y abre su chat">${ICON_IMG}Foto</a>`; };
 const PHOTO_CACHE = {}, PHOTO_READY = {};
 const photoPng = url => PHOTO_CACHE[url] || (PHOTO_CACHE[url] = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => createImageBitmap(b)).then(bm => { const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); return new Promise(res => c.toBlob(res, 'image/png')); }).then(png => (PHOTO_READY[url] = png)).catch(e => { delete PHOTO_CACHE[url]; throw e; }));
 const waChatHref = l => IS_MOBILE ? 'https://wa.me/' + normPhone(l.phone) : 'https://web.whatsapp.com/send?phone=' + normPhone(l.phone);
+/* El botón Foto es un enlace al chat de WhatsApp (se abre igual que el botón WhatsApp);
+   al pulsarlo, antes de abrirse, se copia la portada del anuncio */
 function sendPhoto(id) {
   const l = leadById(id), url = l && adPhoto(l); if (!url) return;
-  const openChat = () => window.open(waChatHref(l), IS_MOBILE ? '_blank' : 'whatsapp');
   const failed = msg => { toast(msg); window.open(url, '_blank'); };
-  const ready = PHOTO_READY[url];
-  let p;
-  try { p = navigator.clipboard.write([new ClipboardItem({'image/png': ready || photoPng(url)})]); }
-  catch (err) { openChat(); return failed('Este navegador no copia fotos: se abre para guardarla'); }
-  if (ready || IS_MOBILE) {
-    /* Foto ya preparada: se copia y el chat se abre en el mismo clic, para que el navegador no lo bloquee */
-    openChat();
-    p.then(() => toast('Foto copiada: pégala en el chat y envíala'), () => failed('No se pudo copiar la foto: se abre para guardarla'));
-  } else {
-    /* Foto aún cargando: primero se copia y después se abre el chat */
-    p.then(() => { toast('Foto copiada: pégala en el chat y envíala'); openChat(); },
-           () => { openChat(); failed('No se pudo copiar la foto: se abre para guardarla'); });
-  }
+  try { navigator.clipboard.write([new ClipboardItem({'image/png': PHOTO_READY[url] || photoPng(url)})])
+          .then(() => toast('Foto copiada: pégala en el chat y envíala'), () => failed('No se pudo copiar la foto: se abre para guardarla')); }
+  catch (err) { failed('Este navegador no copia fotos: se abre para guardarla'); }
 }
 /* Precarga las portadas para que la copia sea instantánea */
 setTimeout(() => Object.keys(ADS).forEach(k => photoPng('portadas/' + k + '.jpg?v=2').catch(() => {})), 1500);
@@ -725,7 +716,7 @@ function exportCSV() {
 document.addEventListener('click', async e => {
   const t = e.target.closest('button,a,[data-open]'); if (!t) { if (e.target.id === 'scrim') { closeModal(); closeDrawer(); } return; }
   const d = t.dataset;
-  if (d.photo) { e.preventDefault(); return sendPhoto(d.photo); }
+  if (d.photo) { sendPhoto(d.photo); return; }
   if (d.go) return go(d.go);
   if (d.open) { e.preventDefault(); closeModal(); return openLead(d.open, d.tab); }
   if (d.tab && t.closest('#drawer')) { S.tab = d.tab; return renderDrawer(); }
