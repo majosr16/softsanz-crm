@@ -420,15 +420,17 @@ const photoBtn = (l, small) => { if (!adPhoto(l)) return ''; const h = `href="${
 const PHOTO_CACHE = {}, PHOTO_READY = {};
 const photoPng = url => PHOTO_CACHE[url] || (PHOTO_CACHE[url] = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => createImageBitmap(b)).then(bm => { const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); return new Promise(res => c.toBlob(res, 'image/png')); }).then(png => (PHOTO_READY[url] = png)).catch(e => { delete PHOTO_CACHE[url]; throw e; }));
 const waChatHref = l => IS_MOBILE ? 'https://wa.me/' + normPhone(l.phone) : 'https://web.whatsapp.com/send?phone=' + normPhone(l.phone);
-/* El botón Foto es un enlace al chat de WhatsApp (se abre igual que el botón WhatsApp);
-   al pulsarlo, antes de abrirse, se copia la portada del anuncio */
-/* El botón Foto es un enlace al chat de WhatsApp, igual que el botón WhatsApp (que abre bien en iPhone):
-   al tocarlo se copia la portada y el propio enlace abre el chat */
-function sendPhoto(id) {
+/* Botón Foto. En el ordenador es un enlace al chat: copia la portada y abre WhatsApp Web en el mismo clic.
+   En el iPhone, Safari no deja abrir WhatsApp después de copiar una imagen, así que se hace en dos toques:
+   1) copia la foto, 2) botón verde «Abrir chat de WhatsApp» (un enlace normal, como el botón WhatsApp). */
+function sendPhoto(id, e) {
   const l = leadById(id), url = l && adPhoto(l); if (!url) return;
+  if (IS_MOBILE && e) e.preventDefault();
+  const ask = ok => { if (!IS_MOBILE) return;
+    modal(`<h3>${ok ? 'Foto copiada' : 'No se pudo copiar la foto'}</h3><p>${ok ? 'Abre el chat, mantén pulsado en el mensaje y toca «Pegar».' : 'Mantén pulsada la foto para guardarla y envíala desde el chat.'}</p>${ok ? '' : `<img src="${url}" style="width:100%;border-radius:10px;margin:0 0 12px">`}<a class="btn pri" href="${waChatHref(l)}" target="_blank" rel="noopener" data-closemodal="1" style="width:100%;justify-content:center;height:46px;background:#25D366;border-color:#25D366">Abrir chat de WhatsApp</a>`); };
   try { navigator.clipboard.write([new ClipboardItem({'image/png': PHOTO_READY[url] || photoPng(url)})])
-          .then(() => toast('Foto copiada: pégala en el chat y envíala'), () => toast('No se pudo copiar la foto')); }
-  catch (err) { toast('Este navegador no copia fotos'); }
+          .then(() => { toast('Foto copiada: pégala en el chat y envíala'); ask(true); }, () => { toast('No se pudo copiar la foto'); ask(false); }); }
+  catch (err) { toast('Este navegador no copia fotos'); ask(false); }
 }
 /* Precarga las portadas para que la copia sea instantánea */
 setTimeout(() => Object.keys(ADS).forEach(k => photoPng('portadas/' + k + '.jpg?v=2').catch(() => {})), 1500);
@@ -717,7 +719,8 @@ function exportCSV() {
 document.addEventListener('click', async e => {
   const t = e.target.closest('button,a,[data-open]'); if (!t) { if (e.target.id === 'scrim') { closeModal(); closeDrawer(); } return; }
   const d = t.dataset;
-  if (d.photo) { sendPhoto(d.photo); return; }
+  if (d.closemodal) { setTimeout(closeModal, 300); return; }
+  if (d.photo) { sendPhoto(d.photo, e); return; }
   if (d.go) return go(d.go);
   if (d.open) { e.preventDefault(); closeModal(); return openLead(d.open, d.tab); }
   if (d.tab && t.closest('#drawer')) { S.tab = d.tab; return renderDrawer(); }
