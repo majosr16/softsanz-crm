@@ -405,6 +405,29 @@ const telHref = l => 'tel:' + String(l.phone || '').replace(/\s/g, '');
 const IS_MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 const waHref = l => { const t = !l.last_contact_at && l.status === 'open' && waText(l) ? encodeURIComponent(waText(l)) : '';
   return IS_MOBILE ? 'https://wa.me/' + normPhone(l.phone) + (t ? '?text=' + t : '') : 'https://web.whatsapp.com/send?phone=' + normPhone(l.phone) + (t ? '&text=' + t : ''); };
+/* Portadas de anuncios de Meta (carpeta portadas/<ad_id>.jpg) para el botón Foto */
+const ADS = {
+  '120254336648360735': {n: 'Post: "En Softsanz Informática te ofrecemos una solución..."'},
+  '120255022280030735': {n: 'KIO_Cartel_SinCuotas_dic26'},
+  '120255053132010735': {n: 'Post: "Sabemos que en tu negocio el tiempo es oro. "'},
+  '120255170238460735': {n: 'KIO_Cansado_Comisiones_reactivado_dic26'},
+  '120255170792720735': {n: 'TPV_DoblePantalla_reactivado_dic26'}
+};
+const adName = l => (l.source && (l.source.ad_name || (ADS[l.source.ad_id] || {}).n)) || 'Sin anuncio';
+const adPhoto = l => (l.source && ADS[l.source.ad_id]) ? 'portadas/' + l.source.ad_id + '.jpg' : '';
+const ICON_IMG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>';
+const photoBtn = (l, small) => adPhoto(l) ? (small ? `<button class="ib" data-photo="${l.id}" title="Foto del anuncio">${ICON_IMG}</button>` : `<button data-photo="${l.id}" title="Copia la portada del anuncio y abre su chat">${ICON_IMG}Foto</button>`) : '';
+const PHOTO_CACHE = {};
+const photoPng = url => PHOTO_CACHE[url] || (PHOTO_CACHE[url] = fetch(url).then(r => r.blob()).then(b => createImageBitmap(b)).then(bm => { const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); return new Promise(res => c.toBlob(res, 'image/png')); }));
+const waChatHref = l => IS_MOBILE ? 'https://wa.me/' + normPhone(l.phone) : 'https://web.whatsapp.com/send?phone=' + normPhone(l.phone);
+function sendPhoto(id) {
+  const l = leadById(id), url = l && adPhoto(l); if (!url) return;
+  let ok = true;
+  try { navigator.clipboard.write([new ClipboardItem({'image/png': photoPng(url)})]).then(() => toast('Foto copiada: pégala en el chat y envíala'), () => { toast('No se pudo copiar la foto: se abre para guardarla'); window.open(url, '_blank'); }); }
+  catch (err) { ok = false; }
+  window.open(waChatHref(l), IS_MOBILE ? '_blank' : 'whatsapp');
+  if (!ok) { toast('Este navegador no copia fotos: se abre para guardarla'); window.open(url, '_blank'); }
+}
 const waText = l => ((S.settings.waMsgs || {})[l.product] || '').trim() || S.settings.waMsg || '';
 const ym = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
 const thisMonth = () => ym(new Date());
@@ -474,7 +497,7 @@ function viewLeads() {
       <div class="row">${medioCtl(l)}${starsCtl(l)}${ventaCtl(l)}</div>
       <div class="row">${whenPill(l)}${agendaCtl(l)}</div>
       <div class="nt">${noteLine(l)}</div>
-      <div class="qa"><a class="call" href="${telHref(l)}" data-contact="LL" data-id="${l.id}">${ICON.phone}Llamar</a><a href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" data-contact="W" data-id="${l.id}">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar</button></div></div>`).join('') : emptyState();
+      <div class="qa"><a class="call" href="${telHref(l)}" data-contact="LL" data-id="${l.id}">${ICON.phone}Llamar</a>${photoBtn(l)}<a href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" data-contact="W" data-id="${l.id}">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar</button></div></div>`).join('') : emptyState();
   return `<div class="head"><div><h1>Leads</h1><div class="sub">${rows.length} de ${S.leads.length} · la hoja de Francisco</div></div>
       <div style="display:flex;gap:8px"><button class="btn" id="csv">Exportar CSV</button><button class="btn pri" id="newlead">+ Nuevo lead</button></div></div>
     <div class="tools"><div class="search">${ICON.search}<input id="q" placeholder="Buscar por nombre, teléfono, empresa o ID" value="${esc(S.q)}"></div>
@@ -496,7 +519,7 @@ function viewHoy() {
   const nuevos = open.filter(l => !contacted(l) && new Date(l.created_at) >= hace14).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const prio = open.filter(l => l.interest >= 4 && !agenda.includes(l) && ym(l.created_at) === thisMonth()).sort((a, b) => b.interest - a.interest);
   const item = (l, meta) => `<div class="item"><div class="grow"><div class="nm" data-open="${l.id}">${esc(fullName(l))}</div><div class="meta">${meta}</div></div>
-    <a class="ib call" href="${telHref(l)}" title="Llamar" data-contact="LL" data-id="${l.id}">${ICON.phone}</a><a class="ib" href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" title="WhatsApp" data-contact="W" data-id="${l.id}">${ICON.wa}</a><button class="ib" data-vcf="${l.id}" title="Guardar en contactos">${ICON.user}</button><button class="ib" data-addnote="${l.id}" title="Añadir nota">${ICON.note}</button>${doneBtn(l)}</div>`;
+    <a class="ib call" href="${telHref(l)}" title="Llamar" data-contact="LL" data-id="${l.id}">${ICON.phone}</a>${photoBtn(l, 1)}<a class="ib" href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" title="WhatsApp" data-contact="W" data-id="${l.id}">${ICON.wa}</a><button class="ib" data-vcf="${l.id}" title="Guardar en contactos">${ICON.user}</button><button class="ib" data-addnote="${l.id}" title="Añadir nota">${ICON.note}</button>${doneBtn(l)}</div>`;
   const sec = (title, color, list, meta, none) => `<section class="card sec"><h3><span class="dot" style="background:${color}"></span>${title} <span class="n">${list.length}</span></h3>${list.length ? list.slice(0, 12).map(l => item(l, meta(l))).join('') : `<div class="none">${none}</div>`}</section>`;
   const d = new Date(), day = d.toLocaleDateString('es-ES', {weekday: 'long', day: 'numeric', month: 'long'});
   return `<div class="head"><div><h1>Hoy</h1><div class="sub" style="text-transform:capitalize">${day}</div></div></div>
@@ -545,7 +568,7 @@ function viewPanel() {
   const prodRows = S.settings.products.map(p => { const pl = L.filter(l => l.product === p); return [p, pl.length, pl.filter(l => l.status === 'won').length]; }).filter(r => r[1]);
   const lossRows = Object.entries(lost.reduce((m, l) => (m[l.lost_reason || 'Sin motivo'] = (m[l.lost_reason || 'Sin motivo'] || 0) + 1, m), {})).sort((x, y) => y[1] - x[1]);
   const intRows = [5,4,3,2,1].map(n => [`${'★'.repeat(n)}`, L.filter(l => l.interest === n).length]).concat([['Sin valorar', L.filter(l => !l.interest).length]]);
-  const adRows = Object.entries(L.reduce((m, l) => { const k = l.source?.ad_name || 'Sin anuncio'; (m[k] = m[k] || [0, 0])[0]++; if (l.status === 'won') m[k][1]++; return m; }, {})).map(([k, [n, w]]) => [k, n, w]).sort((x, y) => y[1] - x[1]);
+  const adRows = Object.entries(L.reduce((m, l) => { const k = adName(l); (m[k] = m[k] || [0, 0])[0]++; if (l.status === 'won') m[k][1]++; return m; }, {})).map(([k, [n, w]]) => [k, n, w]).sort((x, y) => y[1] - x[1]);
   const per = [['hoy','Hoy'],['7','7 días'],['30','30 días'],['mes','Este mes'],['prev','Mes anterior'],['todo','Todo']];
   return `<div class="head"><div><h1>Panel</h1><div class="sub">${fmtDate(a)} – ${fmtDate(new Date(b - 1))} · ${L.length} leads${small ? ' · con menos de 20 leads las cifras son orientativas' : ''}</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="f" id="pp"><option value="">Todos los productos</option>${S.settings.products.map(p => `<option ${S.pProduct === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}<option value="-" ${S.pProduct === '-' ? 'selected' : ''}>Sin asignar</option></select>
@@ -597,10 +620,10 @@ function renderDrawer() {
   const body = {
     contacto: `${f('first_name','Nombre')}${f('last_name','Apellidos')}${f('phone','Teléfono','tel')}${f('email','Email','email')}${f('company','Negocio')}${f('city','Localidad')}${f('province','Provincia')}
       <div class="fld"><label>Producto</label><select data-edit="product">${S.settings.products.map(p => `<option ${l.product === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
-      <div class="qa"><a class="call" href="${telHref(l)}" data-contact="LL" data-id="${l.id}">${ICON.phone}Llamar</a><a href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" data-contact="W" data-id="${l.id}">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar en contactos</button></div>`,
+      <div class="qa"><a class="call" href="${telHref(l)}" data-contact="LL" data-id="${l.id}">${ICON.phone}Llamar</a>${photoBtn(l)}<a href="${waHref(l)}" target="${IS_MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" data-contact="W" data-id="${l.id}">${ICON.wa}WhatsApp</a><button data-vcf="${l.id}">${ICON.user}Guardar en contactos</button></div>`,
     origen: s.type === 'meta' ? `<div class="h5" style="margin-top:0">Anuncio <span class="tag meta">Dato de Meta</span></div><dl class="kv">
         <dt>Campaña</dt><dd>${esc(s.campaign_name)}<br><code>${esc(s.campaign_id)}</code></dd><dt>Conjunto</dt><dd>${esc(s.adset_name)}<br><code>${esc(s.adset_id)}</code></dd>
-        <dt>Anuncio</dt><dd>${esc(s.ad_name)}<br><code>${esc(s.ad_id)}</code></dd><dt>Formulario</dt><dd>${esc(s.form_name)}<br><code>${esc(s.form_id)}</code></dd>
+        <dt>Anuncio</dt><dd>${esc(s.ad_name || (ADS[s.ad_id] || {}).n || '')}<br><code>${esc(s.ad_id)}</code></dd><dt>Formulario</dt><dd>${esc(s.form_name)}<br><code>${esc(s.form_id)}</code></dd>
         <dt>ID del lead</dt><dd><code>${esc(s.leadgen_id)}</code></dd><dt>Entrada</dt><dd>${fmtDT(l.created_at)}</dd></dl>
         <div class="h5">Respuestas del formulario <span class="tag meta">Dato de Meta</span></div><dl class="kv">${Object.entries(s.answers || {}).map(([q, v]) => `<dt>${esc(q)}</dt><dd>${esc(v)}</dd>`).join('') || '<dd>Sin respuestas</dd>'}</dl>`
       : `<div class="sub">Alta manual el ${fmtDT(l.created_at)}. Sin datos de anuncio.</div>`,
@@ -690,6 +713,7 @@ function exportCSV() {
 document.addEventListener('click', async e => {
   const t = e.target.closest('button,a,[data-open]'); if (!t) { if (e.target.id === 'scrim') { closeModal(); closeDrawer(); } return; }
   const d = t.dataset;
+  if (d.photo) { e.preventDefault(); return sendPhoto(d.photo); }
   if (d.go) return go(d.go);
   if (d.open) { e.preventDefault(); closeModal(); return openLead(d.open, d.tab); }
   if (d.tab && t.closest('#drawer')) { S.tab = d.tab; return renderDrawer(); }
